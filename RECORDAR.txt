@@ -62,6 +62,38 @@ ADMINISTRADORES
   - La sesion dura 8 horas (JWT_EXPIRA en .env).
 
 
+BASE DE PRUEBAS Y HOMOLOGACION
+------------------------------
+  - Base de pruebas: bdinvestigacion_pruebas (copia hecha en phpMyAdmin > Operaciones).
+    Para usarla: DB_NAME=bdinvestigacion_pruebas en .env y reiniciar el backend.
+    Para volver a la original: DB_NAME=bdinvestigacion.
+  - Sobre la base de pruebas, una sola vez:
+      1. Importar en phpMyAdmin database/04_tipo_y_participantes.sql
+         (columna TIPO, clave unica y tablas participante / proyecto_participante).
+      2. npm run homologar
+         Vista previa: no cambia nada, solo escribe database/reporte_homologacion.md
+      3. Revisar el reporte. Si dos formas de un nombre son la misma persona y no se
+         unieron, agregarlas en database/homologacion_nombres.json y repetir el paso 2.
+      4. npm run homologar -- --aplicar
+      5. Reiniciar el backend (ya lee los participantes del catalogo) e importar
+         database/05_quitar_participantes_texto.sql (quita la columna PARTICIPANTES).
+  - El script se niega a aplicar cambios si DB_NAME apunta a bdinvestigacion.
+  - Despues del paso 5 el script ya no se puede volver a usar (no hace falta).
+
+
+CARGA MASIVA (Panel > Carga masiva)
+-----------------------------------
+  - Requiere: npm install (exceljs y multer ya estan en package.json).
+  - La plantilla se descarga del panel; trae instrucciones y la lista de participantes
+    registrados. Se genera en src/utils/plantillaCarga.js.
+  - Al subir el .xlsx primero se revisa cada fila (no se guarda nada). Si una fila tiene
+    errores no se guarda ningun proyecto. Al confirmar se guardan todos en una transaccion.
+  - Limites: 500 proyectos y 2 MB por archivo; 10 columnas de participantes.
+  - Homologacion automatica (igual en el CRUD): se quitan comillas externas, espacios
+    sobrantes, titulos academicos y prefijos de institucion; si una persona ya existe
+    escrita de otra forma se usa su nombre oficial y se avisa.
+
+
 DETALLES IMPORTANTES
 --------------------
   - El archivo .env tiene las contrasenas. NO se sube a GitHub (ya esta en .gitignore).
@@ -70,7 +102,8 @@ DETALLES IMPORTANTES
     no se toca al cambiar de red. Se deja en http://localhost:5173; la IP actual
     (http://<IPv4>:5173) se agrega sola al arrancar (src/utils/redLocal.js).
   - Si cambio algo en .env hay que reiniciar: Ctrl + C y otra vez npm run dev.
-  - Base de datos: bdinvestigacion. Tablas: proyecto y usuario.
+  - Base de datos: bdinvestigacion. Tablas: proyecto, usuario, participante y
+    proyecto_participante (catalogo de participantes, desde 04_tipo_y_participantes.sql).
   - La tabla proyecto tiene la columna ICONO (agregada con 03_icono_proyecto.sql).
     Si ya tenia la base funcionando, solo importar ese archivo una vez.
   - Despues de actualizar el codigo del backend hay que reiniciarlo.

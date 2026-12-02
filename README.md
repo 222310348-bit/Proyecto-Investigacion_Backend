@@ -15,6 +15,9 @@ database/
   01_proyecto.sql      Volcado original de la tabla proyecto (39 registros), sin modificar
   02_usuario.sql       Tabla nueva de administradores
   03_icono_proyecto.sql  Agrega la columna ICONO a la tabla proyecto
+  04_tipo_y_participantes.sql  Columna TIPO, clave única y catálogo de participantes
+  homologacion_nombres.json  Equivalencias de nombres que la homologación no reconoce sola
+  05_quitar_participantes_texto.sql  Quita la columna de texto PARTICIPANTES (después de homologar)
 src/
   server.js            Arranque: comprueba la conexión y levanta la API
   app.js               Configuración de Express y rutas
@@ -24,7 +27,12 @@ src/
   routes/              Definición de rutas
   utils/validaciones.js  Reglas del correo institucional y de la contraseña
   utils/iconosProyecto.js  Iconos que se pueden asignar a un proyecto
+  utils/homologacion.js  Reglas para limpiar textos y homologar nombres de participantes
+  utils/reglasProyecto.js  Validación de los campos de un proyecto (CRUD y carga masiva)
+  utils/catalogoParticipantes.js  Catálogo de participantes y su relación con los proyectos
+  utils/plantillaCarga.js  Genera la plantilla de Excel y lee el archivo de carga masiva
   scripts/crearAdmin.js  Alta del primer administrador desde la terminal
+  scripts/homologar.js   Homologa los proyectos registrados y llena el catálogo de participantes
 ```
 
 ## Instalación
@@ -79,6 +87,9 @@ src/
 | POST | `/api/proyectos` | Administrador | Crea un proyecto |
 | PUT | `/api/proyectos/:id` | Administrador | Actualiza un proyecto |
 | DELETE | `/api/proyectos/:id` | Administrador | Elimina un proyecto |
+| GET | `/api/carga-masiva/plantilla` | Administrador | Descarga la plantilla de Excel para la carga masiva |
+| POST | `/api/carga-masiva/validar` | Administrador | Revisa un .xlsx (campo `archivo`) sin guardar nada |
+| POST | `/api/carga-masiva/importar` | Administrador | Revisa y guarda todos los proyectos del .xlsx, o ninguno si hay errores |
 | GET | `/api/usuarios` | Administrador | Lista de administradores |
 | POST | `/api/usuarios` | Administrador | Da de alta un administrador |
 | PUT | `/api/usuarios/:id/password` | Administrador | Cambia la contraseña de un administrador |
@@ -86,11 +97,11 @@ src/
 
 ### Filtros de la lista
 
-- `?tipo=interno` devuelve los proyectos cuya clave empieza con `ITSLerdo`.
-- `?tipo=externo` devuelve los que empiezan con `CONACYT`.
-- `?q=texto` busca en clave, proyecto, objetivo y participantes.
+- `?tipo=interno` o `?tipo=externo` filtra por la columna `TIPO`.
+- `?q=texto` busca en clave, proyecto, objetivo y nombres de participantes.
 
-Es la misma regla que usaba el `index.php` original para separar proyectos internos y externos.
+Al agregar la columna `TIPO`, los proyectos existentes se clasificaron por su clave
+(CONACYT o CONAHCYT es externo), la misma regla que usaba el `index.php` original.
 
 ### Formato de un proyecto
 
@@ -98,17 +109,22 @@ Es la misma regla que usaba el `index.php` original para separar proyectos inter
 {
   "id": 1,
   "clave": "CONACYT 214582",
+  "tipo": "externo",
   "proyecto": "Título del proyecto",
   "objetivo": "Objetivo del proyecto",
-  "participantes": "Nombre Uno / Nombre Dos",
+  "participantes": ["Nombre Uno", "Nombre Dos"],
   "icono": "vinculacion"
 }
 ```
 
-Para crear o actualizar se envían `clave` y `proyecto` (obligatorios), `objetivo` y
-`participantes` (opcionales) e `icono` (opcional: uno de `src/utils/iconosProyecto.js`, o vacío para usar
-el icono del área de la clave). Los límites son los de la tabla: clave 100 caracteres,
-proyecto 1000, objetivo 1000, participantes 500.
+Para crear o actualizar se envían `clave`, `tipo` (`interno` o `externo`) y `proyecto` (obligatorios),
+`objetivo` y `participantes` (opcionales; lista de nombres en orden) e `icono` (opcional: uno de
+`src/utils/iconosProyecto.js`, o vacío para usar el icono del área de la clave). Límites: clave 100
+caracteres (única), proyecto 1000, objetivo 1000, 150 por nombre y 30 participantes.
+
+Los datos se homologan al guardar (`src/utils/homologacion.js`): se quitan comillas externas y
+espacios sobrantes, y cada participante se compara con el catálogo; si ya existe escrito de otra
+forma se guarda su nombre oficial. La respuesta incluye `avisos` con cada corrección.
 
 ### Sesión de administrador
 
