@@ -12,4 +12,5 @@ try {
 
 app.listen(env.port, () => {
   console.log(`API escuchando en http://localhost:${env.port}`);
+  console.log(`En la red actual:  http://${env.ipLocal}:${env.port}/api/proyectos`);
 });

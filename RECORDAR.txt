@@ -66,9 +66,9 @@ DETALLES IMPORTANTES
 --------------------
   - El archivo .env tiene las contrasenas. NO se sube a GitHub (ya esta en .gitignore).
   - Puerto de la API: 3000 (PORT en .env).
-  - El backend solo acepta peticiones del frontend en http://localhost:5173
-    (CORS_ORIGIN en .env). Si el frontend abre en otro puerto, cambiar ese valor
-    y reiniciar el backend.
+  - En desarrollo el frontend llega a la API por el proxy de Vite, asi que CORS_ORIGIN
+    no se toca al cambiar de red. Se deja en http://localhost:5173; la IP actual
+    (http://<IPv4>:5173) se agrega sola al arrancar (src/utils/redLocal.js).
   - Si cambio algo en .env hay que reiniciar: Ctrl + C y otra vez npm run dev.
   - Base de datos: bdinvestigacion. Tablas: proyecto y usuario.
   - La tabla proyecto tiene la columna ICONO (agregada con 03_icono_proyecto.sql).
@@ -78,37 +78,27 @@ DETALLES IMPORTANTES
 
 PROBAR LA PAGINA DESDE EL CELULAR (misma red que la PC)
 -------------------------------------------------------
-  Desde el celular "localhost" es el propio celular, por eso hay que usar la IP de la PC
-  y cambiar 3 cosas. Se hace solo para probar; al terminar se deja todo como estaba.
+  El frontend ya no apunta a ninguna IP: pide los datos a /api y Vite los reenvia al
+  backend en localhost:3000 (proxy en vite.config.js). Por eso NO hay que editar los .env
+  al cambiar de red, y funciona igual abriendo la pagina con localhost o con la IP.
 
   1. Conectar el celular a la misma red que la PC (zona Wi-Fi de Windows o el mismo Wi-Fi).
-  2. Ver la IP de la PC: en PowerShell ejecutar  ipconfig  y copiar la "Direccion IPv4"
-     (ejemplo usado en las pruebas: 192.168.1.6; con la zona Wi-Fi de Windows suele ser
-     192.168.137.1). La IP puede cambiar al reconectarse: si deja de funcionar, repetir este paso.
-  3. Cambiar los dos .env (cuidar que la IP este bien escrita, ese fue el error de las pruebas):
-         Backend  (Proyecto-Investigacion_Backend\.env):
-             CORS_ORIGIN=http://<IP DE LA PC>:5173
-         Frontend (Proyecto-Investigacion_Frontend\.env):
-             VITE_BACKEND_URL=http://<IP DE LA PC>:3000/api
-  4. Reiniciar los dos (Ctrl + C y de nuevo). El .env solo se lee al arrancar, y el backend
-     NO lo recarga solo aunque use node --watch.
-         Backend:   npm run dev
-         Frontend:  npm run dev -- --host
-  5. Abrir en el celular (y tambien en la PC) http://<IP DE LA PC>:5173
-     OJO: el backend solo acepta UNA direccion en CORS_ORIGIN. Con la IP puesta, abrir la
-     pagina como localhost:5173 en la PC deja de cargar los datos; usar tambien la IP.
-  6. Si la pagina abre pero no muestra proyectos, probar en el navegador del celular
-     http://<IP DE LA PC>:3000/api/proyectos
-         - Si no carga: Firewall de Windows. Abrir PowerShell como administrador:
-             New-NetFirewallRule -DisplayName "Dev portal API" -Direction Inbound -Protocol TCP -LocalPort 3000,5173 -Action Allow -Profile Any
-           y al terminar de probar quitarla:
-             Remove-NetFirewallRule -DisplayName "Dev portal API"
-         - Si carga el JSON: revisar F12 > Consola; "blocked by CORS" = CORS_ORIGIN no coincide
-           exactamente con la direccion escrita en el navegador.
-  7. AL TERMINAR devolver los .env a localhost y reiniciar los dos:
-             CORS_ORIGIN=http://localhost:5173
-             VITE_BACKEND_URL=http://localhost:3000/api
-         y volver a usar  npm run dev  a secas en el frontend.
+  2. Encender los dos con  npm run dev  (el frontend ya escucha en la red, no hace falta --host).
+  3. La IP se detecta sola en cada arranque: el frontend abre el navegador en
+     http://<IP DE LA PC>:5173 y la terminal muestra "Portal en la red actual: ...".
+     El backend tambien la imprime y la agrega a CORS sin tocar el .env.
+     Si cambio de Wi-Fi con los servidores encendidos, solo reiniciarlos (Ctrl + C y npm run dev).
+     Si detecta un adaptador equivocado (VPN, maquina virtual), forzarla al arrancar:
+         PowerShell:  $env:HOST_IP="192.168.1.6"; npm run dev
+  4. Abrir en el celular la misma direccion que muestra la terminal.
+  5. Si en el celular no abre nada: Firewall de Windows. Abrir PowerShell como administrador:
+         New-NetFirewallRule -DisplayName "Dev portal" -Direction Inbound -Protocol TCP -LocalPort 5173 -Action Allow -Profile Any
+     y al terminar de probar quitarla:
+         Remove-NetFirewallRule -DisplayName "Dev portal"
+     Solo se abre el 5173: el celular nunca habla directo con el puerto 3000.
+
+  OJO: el proxy solo existe con  npm run dev. Al publicar la version final (dist), el
+  servidor web debe reenviar /api al backend de la misma forma.
 
 
 SI ALGO FALLA
