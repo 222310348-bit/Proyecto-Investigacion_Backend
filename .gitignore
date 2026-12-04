@@ -1,3 +1,5 @@
 node_modules/
-.env
+# Ningún archivo de entorno se sube; solo la plantilla
+.env*
+!.env.example
 *.log

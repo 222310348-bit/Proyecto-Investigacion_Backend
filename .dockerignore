@@ -1,0 +1,11 @@
+node_modules
+.git
+.gitignore
+.env*
+database
+Claude outputs
+*.log
+README.md
+RECORDAR.txt
+docker-compose.yml
+Dockerfile

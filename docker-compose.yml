@@ -1,0 +1,21 @@
+# API del Portal de Investigación ITSL en un contenedor.
+# Requiere un archivo .env junto a este archivo (copiar .env.example y llenarlo).
+# Uso: docker compose up -d --build
+services:
+  api:
+    build: .
+    image: proyecto-investigacion-api:latest
+    container_name: pi-backend
+    env_file: .env
+    ports:
+      - "3000:3000"
+    # Permite usar DB_HOST=host.docker.internal cuando MySQL corre en la misma máquina que Docker
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/salud').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

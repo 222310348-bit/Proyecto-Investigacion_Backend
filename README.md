@@ -10,6 +10,8 @@ que un administrador cree, edite y elimine proyectos sin entrar a phpMyAdmin.
 ## Estructura
 
 ```
+Dockerfile             Imagen de la API para Docker
+docker-compose.yml     Contenedor de la API (puerto 3000, .env, comprobación de salud)
 database/
   00_crear_bd.sql      Crea la base bdinvestigacion
   01_proyecto.sql      Volcado original de la tabla proyecto (39 registros), sin modificar
@@ -74,6 +76,54 @@ src/
    npm run dev      (desarrollo, se reinicia al guardar cambios)
    npm start        (producción)
    ```
+
+## Despliegue con Docker
+
+La API se puede ejecutar en un contenedor sin instalar Node en el servidor. Los archivos son
+`Dockerfile` (imagen `node:20-alpine` con las dependencias de producción), `.dockerignore` y
+`docker-compose.yml` (puerto 3000, reinicio automático y comprobación de salud en `/api/salud`).
+
+1. Crear `.env` junto a `docker-compose.yml` a partir de `.env.example`. Valores de producción:
+
+   ```
+   DB_HOST=<servidor MySQL del instituto>
+   DB_USER=ubdinvestigacion
+   DB_PASSWORD=<contraseña>
+   DB_NAME=bdinvestigacion
+   JWT_SECRET=<texto largo y aleatorio, exclusivo de producción>
+   JWT_EXPIRA=8h
+   CORS_ORIGIN=<dirección del portal, por ejemplo http://proyectotest.itslerdo.edu.mx>
+   DOMINIO_CORREO=itslerdo.edu.mx
+   HOST_IP=localhost
+   ```
+
+   Si MySQL corre en la misma máquina que Docker, usar `DB_HOST=host.docker.internal`.
+   El `.env` no se copia a la imagen: Docker lo lee al arrancar el contenedor.
+
+2. Construir y levantar:
+
+   ```
+   docker compose up -d --build
+   ```
+
+3. Comprobar:
+
+   ```
+   docker compose ps                 (debe decir "healthy")
+   docker compose logs api           (debe decir "Conectado a la base de datos")
+   ```
+
+4. Crear el primer administrador dentro del contenedor:
+
+   ```
+   docker exec pi-backend npm run crear-admin -- <correo institucional> <contraseña>
+   ```
+
+Requisitos de red: el contenedor debe alcanzar MySQL por el puerto 3306, y el usuario de MySQL
+debe tener permiso de conexión desde la IP del host de Docker. El proxy, si lo hay, debe dejar
+pasar GET, POST, PUT y DELETE, la cabecera `Authorization` y archivos de hasta 2 MB.
+
+Para actualizar después de un cambio en el código: `git pull` y otra vez `docker compose up -d --build`.
 
 ## Rutas
 
