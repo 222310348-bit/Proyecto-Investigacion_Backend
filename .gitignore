@@ -3,3 +3,7 @@ node_modules/
 .env*
 !.env.example
 *.log
+
+# Notas personales y capturas de trabajo, solo en la copia local
+RECORDAR.txt
+Claude outputs/

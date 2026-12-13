@@ -5,7 +5,7 @@ Conecta el frontend en React con la base de datos MySQL `bdinvestigacion` y perm
 que un administrador cree, edite y elimine proyectos sin entrar a phpMyAdmin.
 
 - **Tecnología:** Node.js 20 o superior, Express, MySQL.
-- **Base de datos:** la tabla `proyecto` original con una columna nueva `ICONO` (icono que elige el administrador), más una tabla nueva `usuario` para los administradores.
+- **Base de datos:** la tabla `proyecto` original con las columnas nuevas `TIPO` e `ICONO`, más las tablas `usuario` (administradores), `participante` y `proyecto_participante` (catálogo de participantes).
 
 ## Estructura
 
@@ -18,8 +18,8 @@ database/
   02_usuario.sql       Tabla nueva de administradores
   03_icono_proyecto.sql  Agrega la columna ICONO a la tabla proyecto
   04_tipo_y_participantes.sql  Columna TIPO, clave única y catálogo de participantes
-  homologacion_nombres.json  Equivalencias de nombres que la homologación no reconoce sola
   05_quitar_participantes_texto.sql  Quita la columna de texto PARTICIPANTES (después de homologar)
+  homologacion_nombres.json  Equivalencias de nombres que la homologación no reconoce sola
 src/
   server.js            Arranque: comprueba la conexión y levanta la API
   app.js               Configuración de Express y rutas
@@ -45,19 +45,26 @@ src/
    npm install
    ```
 
-2. Crear la base de datos. Si ya tienes `bdinvestigacion` con la tabla `proyecto`,
-   ejecuta solo los archivos 02 y 03 (el 02 solo si aún no lo importaste):
+2. Crear la base de datos. Si ya existe `bdinvestigacion` con la tabla `proyecto`,
+   se empieza en el archivo 02:
 
    ```
    mysql -u root -p < database/00_crear_bd.sql
    mysql -u root -p bdinvestigacion < database/01_proyecto.sql
    mysql -u root -p bdinvestigacion < database/02_usuario.sql
    mysql -u root -p bdinvestigacion < database/03_icono_proyecto.sql
+   mysql -u root -p bdinvestigacion < database/04_tipo_y_participantes.sql
    ```
 
-   El archivo 03 se importa una sola vez: si se repite, MySQL avisa que la columna `ICONO` ya existe.
+   Después se pasan los participantes al catálogo y se quita la columna de texto:
 
-   También se pueden importar desde phpMyAdmin en ese mismo orden.
+   ```
+   npm run homologar              (vista previa en database/reporte_homologacion.md)
+   npm run homologar -- --aplicar
+   mysql -u root -p bdinvestigacion < database/05_quitar_participantes_texto.sql
+   ```
+
+   Cada archivo se importa una sola vez. También se pueden importar desde phpMyAdmin en el mismo orden.
 
 3. Copiar `.env.example` como `.env` y llenar usuario y contraseña de MySQL y `JWT_SECRET`.
 
@@ -83,7 +90,9 @@ La API se puede ejecutar en un contenedor sin instalar Node en el servidor. Los 
 `Dockerfile` (imagen `node:20-alpine` con las dependencias de producción), `.dockerignore` y
 `docker-compose.yml` (puerto 3000, reinicio automático y comprobación de salud en `/api/salud`).
 
-1. Crear `.env` junto a `docker-compose.yml` a partir de `.env.example`. Valores de producción:
+1. Crear `.env` junto a `docker-compose.yml`. La plantilla de producción (`.env.produccion`) no está
+   en el repositorio: el responsable del proyecto la entrega por un canal privado y se renombra a `.env`.
+   Valores de producción:
 
    ```
    DB_HOST=<servidor MySQL del instituto>
@@ -106,6 +115,14 @@ La API se puede ejecutar en un contenedor sin instalar Node en el servidor. Los 
    docker compose up -d --build
    ```
 
+   Si el servidor no tiene acceso a internet para descargar `node:20-alpine` y los paquetes de npm,
+   se construye la imagen en otra máquina, se exporta con
+   `docker save proyecto-investigacion-api:latest -o pi-api.tar` y en el servidor se carga con
+   `docker load -i pi-api.tar` antes de `docker compose up -d`.
+
+   Si el puerto 3000 del servidor ya está ocupado, se cambia solo el de la izquierda en
+   `docker-compose.yml` (por ejemplo `"3001:3000"`).
+
 3. Comprobar:
 
    ```
@@ -124,6 +141,7 @@ debe tener permiso de conexión desde la IP del host de Docker. El proxy, si lo 
 pasar GET, POST, PUT y DELETE, la cabecera `Authorization` y archivos de hasta 2 MB.
 
 Para actualizar después de un cambio en el código: `git pull` y otra vez `docker compose up -d --build`.
+Si solo cambia el `.env`, basta con `docker compose up -d --force-recreate`.
 
 ## Rutas
 
