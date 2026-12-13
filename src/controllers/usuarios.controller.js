@@ -1,7 +1,12 @@
 import bcrypt from 'bcryptjs';
 import { pool } from '../config/db.js';
 import { env } from '../config/env.js';
-import { LIMITE_USUARIO, errorDePassword, normalizarCorreoInstitucional } from '../utils/validaciones.js';
+import {
+  LIMITE_USUARIO,
+  errorDePassword,
+  esCuentaRespaldo,
+  normalizarCorreoInstitucional,
+} from '../utils/validaciones.js';
 
 function leerId(req, res) {
   const id = Number(req.params.id);
@@ -12,12 +17,23 @@ function leerId(req, res) {
   return id;
 }
 
+// Responde 403 si otra cuenta intenta modificar la cuenta de respaldo. Devuelve true si respondió.
+async function bloquearSiEsRespaldo(req, res, id) {
+  if (id === req.usuario.id) return false;
+  const [filas] = await pool.query('SELECT USUARIO FROM usuario WHERE ID_USUARIO = ?', [id]);
+  if (filas.length > 0 && esCuentaRespaldo(filas[0].USUARIO)) {
+    res.status(403).json({ mensaje: 'La cuenta de respaldo solo se puede modificar desde ella misma.' });
+    return true;
+  }
+  return false;
+}
+
 // GET /api/usuarios
 export async function listarUsuarios(req, res) {
   const [filas] = await pool.query(
     'SELECT ID_USUARIO AS id, USUARIO AS usuario FROM usuario ORDER BY ID_USUARIO'
   );
-  res.json(filas);
+  res.json(filas.map((fila) => ({ ...fila, respaldo: esCuentaRespaldo(fila.usuario) })));
 }
 
 // POST /api/usuarios   { usuario: correo institucional, password }
@@ -67,6 +83,7 @@ export async function cambiarPassword(req, res) {
   if (errorPassword) {
     return res.status(400).json({ mensaje: 'Revisa los campos marcados.', errores: { password: errorPassword } });
   }
+  if (await bloquearSiEsRespaldo(req, res, id)) return undefined;
 
   const hash = await bcrypt.hash(req.body.password, 10);
   const [resultado] = await pool.query(
@@ -87,6 +104,7 @@ export async function eliminarUsuario(req, res) {
   if (id === req.usuario.id) {
     return res.status(400).json({ mensaje: 'No puedes eliminar tu propia cuenta.' });
   }
+  if (await bloquearSiEsRespaldo(req, res, id)) return undefined;
 
   // Quien hace la petición existe y no es el eliminado, así que siempre queda al menos un administrador.
   const [resultado] = await pool.query('DELETE FROM usuario WHERE ID_USUARIO = ?', [id]);

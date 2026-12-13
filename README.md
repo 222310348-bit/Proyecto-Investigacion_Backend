@@ -217,6 +217,11 @@ El token expira según `JWT_EXPIRA` (8 horas por defecto).
 - Si una cuenta se elimina, su sesión deja de funcionar de inmediato.
 - La cuenta inicial `Admin` se conserva aunque no sea un correo; la regla del correo
   aplica a las cuentas nuevas.
+- `Admin` es la cuenta de respaldo (`CUENTA_RESPALDO` en `src/utils/validaciones.js`): puede
+  cambiar la contraseña de cualquier administrador, pero solo ella misma cambia la suya y nadie
+  la puede eliminar desde el panel (403). `GET /api/usuarios` la marca con `"respaldo": true`.
+- Si nadie recuerda la contraseña de `Admin`, se restablece en el servidor sin conocer la anterior:
+  `docker exec pi-backend npm run crear-admin -- Admin '<contraseña nueva>'`.
 
 ### Errores
 

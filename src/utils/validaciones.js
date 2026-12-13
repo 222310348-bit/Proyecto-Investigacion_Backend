@@ -4,6 +4,14 @@ import { env } from '../config/env.js';
 export const LIMITE_USUARIO = 50;
 export const LIMITE_PASSWORD = 72;
 
+// Cuenta de respaldo: solo ella misma puede cambiar su contraseña y nadie la puede eliminar desde el panel.
+// Si también se pierde su contraseña, se restablece en el servidor con  npm run crear-admin -- Admin '<contraseña>'.
+export const CUENTA_RESPALDO = 'Admin';
+
+export function esCuentaRespaldo(usuario) {
+  return typeof usuario === 'string' && usuario.toLowerCase() === CUENTA_RESPALDO.toLowerCase();
+}
+
 // Estándar de seguridad de la contraseña
 const REGLAS_PASSWORD = [
   { cumple: (texto) => texto.length >= 8, mensaje: 'al menos 8 caracteres' },
