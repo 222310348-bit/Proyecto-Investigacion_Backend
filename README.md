@@ -116,6 +116,19 @@ frontend usa `/api` sin dirección fija y no hay peticiones entre orígenes dist
 Las imágenes de la API y de Nginx se construyen en el propio servidor con `docker compose build`
 (necesita acceso a Docker Hub y a npm); MySQL usa la imagen oficial `mysql:8.4`.
 
+### Red y exposición
+
+El stack corre en el servidor de contenedores del instituto, donde se administra con Portainer: se levanta
+con `docker compose` y aparece en Portainer como el stack `portal-investigacion`.
+
+- El portal solo se publica en la intranet del instituto, por HTTP, en `PUERTO_PORTAL` (8084).
+  Dentro del stack, Nginx escucha en el 80, la API en el 3000 y MySQL en el 3306.
+- El cortafuegos del instituto no publica el portal hacia Internet. Desde fuera solo admite SSH
+  (puerto 22) al servidor, para su configuración y administración.
+- Hacia Internet solo hay salida: el navegador descarga las fuentes Inter y Raleway y los iconos
+  Material Symbols de Google Fonts, y el servidor descarga las imágenes de Docker Hub y los paquetes
+  de npm al construir.
+
 ### Primera instalación
 
 1. Clonar los dos repositorios del GitLab del instituto en la misma carpeta, en la rama `main`:
