@@ -1,21 +1,89 @@
-# API del Portal de Investigación ITSL en un contenedor.
-# Requiere un archivo .env junto a este archivo (copiar .env.example y llenarlo).
+# Stack del Portal de Investigación ITSL: Nginx (frontend y proxy de /api), API en Node y MySQL 8.4.
+# Las variables se leen del archivo .env junto a este archivo (plantilla: .env.produccion.example).
+# El frontend se construye desde su propio repositorio, clonado junto a este (RUTA_FRONTEND).
 # Uso: docker compose up -d --build
+name: portal-investigacion
+
 services:
+  nginx:
+    build:
+      context: ${RUTA_FRONTEND:-../Proyecto-Investigacion_Frontend}
+    image: portal-investigacion-web:latest
+    container_name: pi-nginx
+    restart: unless-stopped
+    environment:
+      TZ: America/Mexico_City
+    # Único puerto del stack que se publica hacia la red del instituto
+    ports:
+      - "${PUERTO_PORTAL:-8084}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - portal
+
   api:
     build: .
     image: proyecto-investigacion-api:latest
     container_name: pi-backend
-    env_file: .env
-    ports:
-      - "3000:3000"
-    # Permite usar DB_HOST=host.docker.internal cuando MySQL corre en la misma máquina que Docker
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     restart: unless-stopped
+    environment:
+      TZ: America/Mexico_City
+      PORT: 3000
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-bdinvestigacion}
+      DB_USER: ${DB_USER:?Falta DB_USER en .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env}
+      JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en .env}
+      JWT_EXPIRA: ${JWT_EXPIRA:-8h}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8084}
+      DOMINIO_CORREO: ${DOMINIO_CORREO:-itslerdo.edu.mx}
+      HOST_IP: localhost
+    # Volumen del código: un git pull se aplica con "docker compose restart api", sin reconstruir
+    volumes:
+      - ./src:/app/src:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/salud').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 15s
+    networks:
+      - portal
+
+  mysql:
+    image: mysql:8.4
+    container_name: pi-mysql
+    restart: unless-stopped
+    environment:
+      TZ: America/Mexico_City
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Falta MYSQL_ROOT_PASSWORD en .env}
+      MYSQL_DATABASE: ${DB_NAME:-bdinvestigacion}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    # Solo accesible desde el propio servidor (o por un túnel SSH), nunca desde la red
+    ports:
+      - "127.0.0.1:${PUERTO_MYSQL:-3307}:3306"
+    volumes:
+      - mysql_datos:/var/lib/mysql
+      # Los .sql de esta carpeta se importan solo la primera vez, cuando el volumen de datos está vacío
+      - ./database/inicial:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    networks:
+      - portal
+
+volumes:
+  mysql_datos:
+
+networks:
+  portal:
+    driver: bridge

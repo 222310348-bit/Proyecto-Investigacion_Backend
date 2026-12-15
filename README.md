@@ -4,15 +4,17 @@ API REST del portal "Investigación y Desarrollo Tecnológico" del ITS de Lerdo.
 Conecta el frontend en React con la base de datos MySQL `bdinvestigacion` y permite
 que un administrador cree, edite y elimine proyectos sin entrar a phpMyAdmin.
 
-- **Tecnología:** Node.js 20 o superior, Express, MySQL.
+- **Tecnología:** Node.js 20 o superior, Express, MySQL 8 o superior.
 - **Base de datos:** la tabla `proyecto` original con las columnas nuevas `TIPO` e `ICONO`, más las tablas `usuario` (administradores), `participante` y `proyecto_participante` (catálogo de participantes).
 
 ## Estructura
 
 ```
 Dockerfile             Imagen de la API para Docker
-docker-compose.yml     Contenedor de la API (puerto 3000, .env, comprobación de salud)
+docker-compose.yml     Stack del portal: Nginx, API y MySQL 8.4 (ver Despliegue con Docker)
+.env.produccion.example  Plantilla del .env del stack
 database/
+  inicial/             Volcado que el contenedor de MySQL importa la primera vez (los .sql no van en Git)
   00_crear_bd.sql      Crea la base bdinvestigacion
   01_proyecto.sql      Volcado original de la tabla proyecto (39 registros), sin modificar
   02_usuario.sql       Tabla nueva de administradores
@@ -84,64 +86,118 @@ src/
    npm start        (producción)
    ```
 
+## Ramas
+
+- `dev`: entorno de desarrollo. Aquí se hacen y se prueban todos los cambios.
+- `main`: versión publicada. Solo recibe cambios ya probados desde `dev` (merge o pull request),
+  y es la rama que se descarga en el servidor.
+
 ## Despliegue con Docker
 
-La API se puede ejecutar en un contenedor sin instalar Node en el servidor. Los archivos son
-`Dockerfile` (imagen `node:20-alpine` con las dependencias de producción), `.dockerignore` y
-`docker-compose.yml` (puerto 3000, reinicio automático y comprobación de salud en `/api/salud`).
+El portal completo corre como un solo stack de Docker Compose con tres contenedores en una red
+bridge propia (`portal`). Ninguno necesita Node, PHP ni MySQL instalados en el servidor.
 
-1. Crear `.env` junto a `docker-compose.yml`. La plantilla de producción (`.env.produccion`) no está
-   en el repositorio: el responsable del proyecto la entrega por un canal privado y se renombra a `.env`.
-   Valores de producción:
+| Contenedor | Imagen | Función | Puerto publicado |
+|---|---|---|---|
+| `pi-nginx` | se construye desde `Proyecto-Investigacion_Frontend` (`nginx:1.27-alpine`) | Sirve el frontend compilado y reenvía `/api` a la API | `PUERTO_PORTAL` (8084) |
+| `pi-backend` | se construye desde este repositorio (`node:20-alpine`) | API en Express | ninguno, solo dentro de la red |
+| `pi-mysql` | `mysql:8.4` | Base `bdinvestigacion` | `127.0.0.1:PUERTO_MYSQL` (3307), solo desde el propio servidor |
+
+Volúmenes:
+
+- `mysql_datos` (volumen de Docker): los datos de MySQL. Sobrevive a `docker compose down` y a
+  las actualizaciones; solo se pierde con `docker volume rm`.
+- `./src` → `/app/src`: el código de la API, montado desde este repositorio en solo lectura.
+- `./database/inicial` → `/docker-entrypoint-initdb.d`: el volcado que MySQL importa la primera vez.
+
+El navegador solo habla con Nginx, por HTTP. Como el portal y la API salen por el mismo puerto, el
+frontend usa `/api` sin dirección fija y no hay peticiones entre orígenes distintos.
+
+Las imágenes de la API y de Nginx se construyen en el propio servidor con `docker compose build`
+(necesita acceso a Docker Hub y a npm); MySQL usa la imagen oficial `mysql:8.4`.
+
+### Primera instalación
+
+1. Clonar los dos repositorios del GitLab del instituto en la misma carpeta, en la rama `main`:
 
    ```
-   DB_HOST=<servidor MySQL del instituto>
-   DB_USER=ubdinvestigacion
-   DB_PASSWORD=<contraseña>
-   DB_NAME=bdinvestigacion
-   JWT_SECRET=<texto largo y aleatorio, exclusivo de producción>
-   JWT_EXPIRA=8h
-   CORS_ORIGIN=<dirección del portal, por ejemplo http://proyectotest.itslerdo.edu.mx>
-   DOMINIO_CORREO=itslerdo.edu.mx
-   HOST_IP=localhost
+   git clone -b main <url del grupo en GitLab>/Proyecto-Investigacion_Backend.git
+   git clone -b main <url del grupo en GitLab>/Proyecto-Investigacion_Frontend.git
    ```
 
-   Si MySQL corre en la misma máquina que Docker, usar `DB_HOST=host.docker.internal`.
-   El `.env` no se copia a la imagen: Docker lo lee al arrancar el contenedor.
+   Si el frontend queda en otra ruta, se indica en `RUTA_FRONTEND` del `.env`.
 
-2. Construir y levantar:
+2. En `Proyecto-Investigacion_Backend`, copiar `.env.produccion.example` como `.env` y llenar
+   `MYSQL_ROOT_PASSWORD`, `DB_PASSWORD`, `JWT_SECRET` y `CORS_ORIGIN`. El `.env` real no va en Git;
+   el responsable del proyecto lo entrega por un canal privado.
+
+3. Copiar el volcado de la base homologada (por ejemplo `bdinvestigacion_actualizacion_13Dic2026.sql`)
+   a `database/inicial/`. No va en Git porque trae el hash de la contraseña de `Admin`.
+
+4. Construir y levantar:
 
    ```
    docker compose up -d --build
    ```
 
-   Si el servidor no tiene acceso a internet para descargar `node:20-alpine` y los paquetes de npm,
-   se construye la imagen en otra máquina, se exporta con
-   `docker save proyecto-investigacion-api:latest -o pi-api.tar` y en el servidor se carga con
-   `docker load -i pi-api.tar` antes de `docker compose up -d`.
+   La primera vez MySQL crea la base y el usuario de `DB_USER`, e importa el volcado; tarda alrededor
+   de un minuto. La API espera a que MySQL esté lista y Nginx espera a la API.
 
-   Si el puerto 3000 del servidor ya está ocupado, se cambia solo el de la izquierda en
-   `docker-compose.yml` (por ejemplo `"3001:3000"`).
-
-3. Comprobar:
+5. Comprobar:
 
    ```
-   docker compose ps                 (debe decir "healthy")
+   docker compose ps                 (los tres contenedores "running"; pi-mysql y pi-backend "healthy")
    docker compose logs api           (debe decir "Conectado a la base de datos")
    ```
 
-4. Crear el primer administrador dentro del contenedor:
+   Abrir `http://<servidor>:8084` y `http://<servidor>:8084/api/salud`.
+
+6. Cambiar de inmediato la contraseña de `Admin`, que viene del volcado de desarrollo:
 
    ```
-   docker exec pi-backend npm run crear-admin -- <correo institucional> <contraseña>
+   docker exec pi-backend npm run crear-admin -- Admin '<contraseña nueva>'
    ```
 
-Requisitos de red: el contenedor debe alcanzar MySQL por el puerto 3306, y el usuario de MySQL
-debe tener permiso de conexión desde la IP del host de Docker. El proxy, si lo hay, debe dejar
-pasar GET, POST, PUT y DELETE, la cabecera `Authorization` y archivos de hasta 2 MB.
+### Actualizar después de un cambio
 
-Para actualizar después de un cambio en el código: `git pull` y otra vez `docker compose up -d --build`.
-Si solo cambia el `.env`, basta con `docker compose up -d --force-recreate`.
+Los cambios se prueban en `dev` y se pasan a `main`. En el servidor:
+
+```
+git pull                                   (en el repositorio que cambió)
+docker compose restart api                 (solo cambió src/ del backend)
+docker compose up -d --build api           (cambió package.json o el Dockerfile del backend)
+docker compose up -d --build nginx         (cambió el frontend)
+docker compose up -d --force-recreate      (solo cambió el .env)
+```
+
+Ninguno de estos comandos toca los datos de `mysql_datos`.
+
+### Administrar la base
+
+MySQL no se publica hacia la red: su puerto solo existe en `127.0.0.1` del servidor. Desde otra
+computadora, incluso fuera del instituto, se llega por el SSH del servidor (lo administra TI) con un
+túnel, y el cliente (Workbench, DBeaver) se conecta a `localhost:3307`:
+
+```
+ssh -L 3307:127.0.0.1:3307 <usuario>@<servidor>
+```
+
+Respaldo de la base desde el servidor:
+
+```
+docker exec pi-mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" bdinvestigacion' > respaldo.sql
+```
+
+### Desarrollo local sin Docker
+
+`npm run dev` sigue funcionando igual con el MySQL de la PC y el `.env` de desarrollo (ver Instalación).
+Para probar el stack completo en la PC con Docker Desktop:
+
+```
+docker compose --env-file .env.produccion up -d --build
+```
+
+y abrir `http://localhost:8084`. Se detiene con `docker compose down`.
 
 ## Rutas
 
